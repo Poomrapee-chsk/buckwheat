@@ -49,6 +49,12 @@ fun RestAndSpentBudgetCard(
     val wholeBudget = spendsViewModel.budget.value!!
     val restBudget by spendsViewModel.howMuchBudgetRest().observeAsState(BigDecimal.ZERO)
 
+    // Spent is its own count: every payment of the period, whichever bucket paid it.
+    // Rest and the bar stay measured against the budget, where savings don't count
+    val spends by spendsViewModel.spends.observeAsState(emptyList())
+    val totalSpent = remember(spends) { spends.fold(BigDecimal.ZERO) { acc, t -> acc + t.value } }
+    val savingsSpent by spendsViewModel.savingsSpent.observeAsState(BigDecimal.ZERO)
+
     val percent = remember (restBudget) { restBudget.divide(wholeBudget, 4, RoundingMode.HALF_EVEN) }
 
     val overString = stringResource(R.string.over)
@@ -155,7 +161,7 @@ fun RestAndSpentBudgetCard(
                         text = numberFormat(
                             context,
                             if (showSpentCard) {
-                                wholeBudget - restBudget
+                                totalSpent
                             } else {
                                 restBudget
                             },
@@ -199,6 +205,16 @@ fun RestAndSpentBudgetCard(
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontSize = if (bigVariant) MaterialTheme.typography.labelMedium.fontSize else MaterialTheme.typography.labelSmall.fontSize,
                             )
+                            if (showSpentCard && savingsSpent > BigDecimal.ZERO) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.spent_from_savings,
+                                        numberFormat(context, savingsSpent, currency = currency),
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontSize = if (bigVariant) MaterialTheme.typography.labelMedium.fontSize else MaterialTheme.typography.labelSmall.fontSize,
+                                )
+                            }
                         }
                     }
                 }

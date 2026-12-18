@@ -150,6 +150,7 @@
     <string name="treat_manual">Treat myself</string>
     <string name="treat_month_label">Treat myself this month</string>
     <string name="treat_automatic">Lavish spending</string>
+    <string name="spent_from_savings">incl. %1$s from savings</string>
     <string name="savings_pool_label">Savings pool</string>
     <string name="savings_pool_description">Spendable money kept apart from your daily budget. When a payment goes over today\'s budget, you can pay the overflow from here.</string>
     <string name="savings_pool_off">Off</string>
