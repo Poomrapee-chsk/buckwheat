@@ -67,6 +67,35 @@ class HistoryCsvImportTest {
     }
 
     @Test
+    fun savingsPortionSurvivesExportAndImport() {
+        val spends = listOf(
+            Transaction(
+                TransactionType.SPENT, BigDecimal("1200.00"), date(LocalDateTime.of(2026, 11, 21, 12, 0)), "Keyboard",
+                savingsPortion = BigDecimal("900.00"),
+            ).apply { uid = 1 },
+        )
+        val current = CurrentPeriodInfo(date(LocalDateTime.of(2026, 11, 1, 0, 0)), date(LocalDateTime.of(2026, 11, 30, 0, 0)), "THB", BigDecimal("9000"))
+
+        val csv = StringWriter().also { HistoryCsv.write(it, HistoryCsv.rows(spends, emptyList(), current)) }.toString()
+        val rows = HistoryCsvImport.parse(StringReader(csv))
+
+        assertEquals(BigDecimal("900.00"), rows.single().savingsPortion)
+    }
+
+    @Test
+    fun savingsPortionIsClampedToTheAmount() {
+        val csv = "date,amount,savings_portion\n" +
+                "2026-11-21 12:00,100.00,500\n" +
+                "2026-11-22 12:00,100.00,-5\n" +
+                "2026-11-23 12:00,100.00,\n"
+        val rows = HistoryCsvImport.parse(StringReader(csv))
+
+        assertEquals(BigDecimal("100.00"), rows[0].savingsPortion)
+        assertEquals(0, BigDecimal.ZERO.compareTo(rows[1].savingsPortion))
+        assertEquals(0, BigDecimal.ZERO.compareTo(rows[2].savingsPortion))
+    }
+
+    @Test
     fun olderExportWithoutNewColumns() {
         val csv = "﻿date,amount,currency,tag,treat,period_start,period_end,period\n" +
                 "2026-10-27 19:10,1330.00,THB,Gadgets,,2026-10-01,2026-10-28,past\n" +
@@ -76,6 +105,7 @@ class HistoryCsvImportTest {
         assertEquals(1, rows.size)
         assertNull(rows[0].periodBudget)
         assertNull(rows[0].reference)
+        assertEquals(0, BigDecimal.ZERO.compareTo(rows[0].savingsPortion))
     }
 
     @Test(expected = NotAHistoryFileException::class)

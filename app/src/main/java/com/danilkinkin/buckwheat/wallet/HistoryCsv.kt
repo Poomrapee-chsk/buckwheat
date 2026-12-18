@@ -26,7 +26,7 @@ data class CurrentPeriodInfo(
 object HistoryCsv {
     val HEADER = listOf(
         "date", "amount", "currency", "tag", "treat", "period_start", "period_end", "period",
-        "payee", "reference", "note", "period_budget",
+        "payee", "reference", "note", "period_budget", "savings_portion",
     )
 
     /** Excel needs it to read the file as UTF-8, otherwise Thai text is garbled */
@@ -75,6 +75,8 @@ object HistoryCsv {
                     slipDetails[spent.uid]?.reference.orEmpty(),
                     slipDetails[spent.uid]?.note.orEmpty(),
                     (if (isCurrent) current?.budget else period?.budget)?.toPlainString().orEmpty(),
+                    // Part of the amount paid from the savings pool; blank when none
+                    spent.savingsPortion.takeIf { it.signum() > 0 }?.toPlainString().orEmpty(),
                 )
             }
     }

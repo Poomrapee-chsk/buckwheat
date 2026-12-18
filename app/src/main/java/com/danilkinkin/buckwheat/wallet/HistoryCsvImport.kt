@@ -26,6 +26,8 @@ data class HistoryRow(
     /** From a slip: everything OCR read, and its image */
     val rawText: String = "",
     val mediaId: Long? = null,
+    /** Part of [amount] paid from the savings pool, in exports since it was added */
+    val savingsPortion: BigDecimal = BigDecimal.ZERO,
 )
 
 class NotAHistoryFileException : Exception("Not a Buckwheat history export")
@@ -71,6 +73,9 @@ object HistoryCsvImport {
                 payee = cell("payee"),
                 reference = cell("reference"),
                 note = cell("note"),
+                // Kept within 0..amount, so a hand-edited file can't make the daily part negative
+                savingsPortion = (cell("savings_portion")?.replace(",", "")?.toBigDecimalOrNull() ?: BigDecimal.ZERO)
+                    .coerceIn(BigDecimal.ZERO, amount),
             )
         }
     }

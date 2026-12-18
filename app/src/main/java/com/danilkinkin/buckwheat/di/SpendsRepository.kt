@@ -150,6 +150,7 @@ class SpendsRepository @Inject constructor(
                 manualTreat = row.manualTreat,
                 automaticTreat = row.automaticTreat,
                 periodId = periodId,
+                savingsPortion = row.savingsPortion,
             )
         }
 
