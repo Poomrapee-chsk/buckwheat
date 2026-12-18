@@ -54,6 +54,7 @@ fun Settings(onTriedWidget: () -> Unit = {}) {
             ) {
                 ThemeSwitcher()
                 LangSwitcher()
+                SavingsPoolSetting()
                 TryWidget(onTried = {
                     onTriedWidget()
                 })

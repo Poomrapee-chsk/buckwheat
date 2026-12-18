@@ -36,6 +36,14 @@ data class Transaction(
     // Set to a Period.uid when the period is archived into history.
     @ColumnInfo(name = "periodId")
     val periodId: Int? = null,
+
+    // Part of `value` paid from the savings pool instead of the daily budget.
+    // 0 = fully from the daily budget. Always within 0..value.
+    @ColumnInfo(name = "savingsPortion", defaultValue = "0")
+    val savingsPortion: BigDecimal = BigDecimal.ZERO,
 ) {
     @PrimaryKey(autoGenerate = true) var uid: Int = 0
+
+    /** Part of `value` that counts against the daily budget */
+    val dailyPortion: BigDecimal get() = value - savingsPortion
 }

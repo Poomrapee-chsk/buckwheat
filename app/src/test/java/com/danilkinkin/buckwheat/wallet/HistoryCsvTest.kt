@@ -53,14 +53,30 @@ class HistoryCsvTest {
 
         assertEquals(
             listOf(
-                listOf("2026-10-27 19:10", "1330.00", "THB", "Gadgets", "manual", "2026-10-01", "2026-10-28", "past", "", "", "", "10000"),
+                listOf("2026-10-27 19:10", "1330.00", "THB", "Gadgets", "manual", "2026-10-01", "2026-10-28", "past", "", "", "", "10000", ""),
                 listOf(
                     "2026-11-21 16:39", "120.00", "THB", "Matcha", "", "2026-11-01", "2026-11-30", "current",
-                    "Kawa Matcha Teahouse", "016325143212ATF04567", "", "9000",
+                    "Kawa Matcha Teahouse", "016325143212ATF04567", "", "9000", "",
                 ),
             ),
             rows,
         )
+    }
+
+    @Test
+    fun savingsPortionIsExportedOnlyWhenUsed() {
+        val spends = listOf(
+            Transaction(
+                TransactionType.SPENT, BigDecimal("1200.00"), date(2026, 11, 21, 12, 0), "Keyboard",
+                savingsPortion = BigDecimal("900.00"),
+            ),
+            Transaction(TransactionType.SPENT, BigDecimal("50.00"), date(2026, 11, 22, 12, 0), "Tea"),
+        )
+
+        val rows = HistoryCsv.rows(spends, emptyList(), current)
+
+        assertEquals("900.00", rows[0].last())
+        assertEquals("", rows[1].last())
     }
 
     @Test
@@ -69,7 +85,7 @@ class HistoryCsvTest {
         HistoryCsv.write(writer, listOf(listOf("2026-11-21 16:39", "120.00", "THB", "ชา, นม", "", "", "", "current", "", "", "", "")))
         val text = writer.toString()
 
-        assertTrue(text.startsWith("﻿date,amount,currency,tag,treat,period_start,period_end,period,payee,reference,note,period_budget"))
+        assertTrue(text.startsWith("﻿date,amount,currency,tag,treat,period_start,period_end,period,payee,reference,note,period_budget,savings_portion"))
         assertTrue(text.contains("\"ชา, นม\""))
     }
 }

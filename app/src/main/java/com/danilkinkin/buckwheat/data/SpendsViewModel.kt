@@ -49,6 +49,14 @@ class SpendsViewModel @Inject constructor(
         spendsRepository.getRestedBudgetDistributionMethod().asLiveData()
     var hideOverspendingWarn = spendsRepository.getHideOverspendingWarn().asLiveData()
 
+    /** Savings pool size for the current period; 0 = feature off */
+    var savingsPool = spendsRepository.getSavingsPool().asLiveData()
+
+    /** Total already paid from savings in the current period */
+    var savingsSpent = spends.map { list ->
+        list.fold(BigDecimal.ZERO) { acc, t -> acc + t.savingsPortion }
+    }
+
     var requireDistributionRestedBudget = MutableLiveData(false)
     var requireSetBudget = MutableLiveData(false)
     var periodFinished = MutableLiveData(false)
@@ -176,6 +184,12 @@ class SpendsViewModel @Inject constructor(
     fun changeRestedBudgetDistributionMethod(method: RestedBudgetDistributionMethod) {
         viewModelScope.launch {
             spendsRepository.changeRestedBudgetDistributionMethod(method)
+        }
+    }
+
+    fun setSavingsPool(pool: BigDecimal) {
+        viewModelScope.launch {
+            spendsRepository.setSavingsPool(pool)
         }
     }
 
