@@ -93,9 +93,16 @@ val MIGRATION_7_8_SQL = listOf(
     "CREATE INDEX IF NOT EXISTS `index_slip_details_reference` ON `slip_details` (`reference`)",
 )
 
+// Add the savings pool: part of a spend can be paid from savings instead of the daily budget
+val Migration8to9: Migration = object : Migration(8, 9) {
+    override fun migrate(database: SupportSQLiteDatabase) {
+        database.execSQL("ALTER TABLE transactions ADD COLUMN savingsPortion TEXT NOT NULL DEFAULT '0'")
+    }
+}
+
 @Database(
     entities = [Transaction::class, Storage::class, Period::class, SlipDetails::class],
-    version = 8,
+    version = 9,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = AutoMigration1to2::class),
         AutoMigration(from = 2, to = 3, spec = AutoMigration2to3::class),
@@ -115,6 +122,6 @@ abstract class DatabaseModule : RoomDatabase() {
     abstract fun slipDetailsDao(): SlipDetailsDao
 
     companion object {
-        val MANUAL_MIGRATIONS = arrayOf(AutoMigration4to5, AutoMigration5to6, Migration6to7, Migration7to8)
+        val MANUAL_MIGRATIONS = arrayOf(AutoMigration4to5, AutoMigration5to6, Migration6to7, Migration7to8, Migration8to9)
     }
 }

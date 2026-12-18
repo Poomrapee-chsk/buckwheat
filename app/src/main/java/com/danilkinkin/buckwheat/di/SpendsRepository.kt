@@ -40,6 +40,8 @@ val currencyStoreKey = stringPreferencesKey("currency")
 val restedBudgetDistributionMethodStoreKey = stringPreferencesKey("restedBudgetDistributionMethod")
 val hideOverspendingWarnStoreKey = booleanPreferencesKey("hideOverspendingWarn")
 
+val savingsPoolStoreKey = stringPreferencesKey("savingsPool")
+
 val budgetStoreKey = stringPreferencesKey("budget")
 val spentStoreKey = stringPreferencesKey("spent")
 val dailyBudgetStoreKey = stringPreferencesKey("dailyBudget")
@@ -245,6 +247,7 @@ class SpendsRepository @Inject constructor(
                     periodId = newId,
                     manualTreat = transaction.manualTreat,
                     automaticTreat = transaction.automaticTreat,
+                    savingsPortion = transaction.savingsPortion,
                 )
             )
         }
@@ -394,6 +397,17 @@ class SpendsRepository @Inject constructor(
         it[hideOverspendingWarnStoreKey] ?: false
     }
 
+
+    /** Size of the savings pool for the current period; 0 = savings prompt disabled */
+    fun getSavingsPool() = context.budgetDataStore.data.map {
+        it[savingsPoolStoreKey]?.toBigDecimalOrNull() ?: BigDecimal.ZERO
+    }
+
+    suspend fun setSavingsPool(pool: BigDecimal) {
+        context.budgetDataStore.edit {
+            it[savingsPoolStoreKey] = pool.coerceAtLeast(BigDecimal.ZERO).toString()
+        }
+    }
 
     suspend fun changeDisplayCurrency(currency: ExtendCurrency) {
         context.budgetDataStore.edit {
@@ -770,14 +784,14 @@ class SpendsRepository @Inject constructor(
                 if (isSameDay(newTransaction.date, getCurrentDateUseCase())) {
                     val spentFromDailyBudget = it[spentFromDailyBudgetStoreKey]?.toBigDecimal()!!
                     it[spentFromDailyBudgetStoreKey] =
-                        (spentFromDailyBudget + newTransaction.value).toString()
+                        (spentFromDailyBudget + newTransaction.dailyPortion).toString()
                 } else {
                     val finishPeriodDate =
                         it[finishPeriodDateStoreKey]?.let { value -> Date(value) }!!
                     val dailyBudget = it[dailyBudgetStoreKey]?.toBigDecimal()!!
                     val spent = it[spentStoreKey]?.toBigDecimal()!!
 
-                    val spreadDeltaSpentPerRestDays = newTransaction.value
+                    val spreadDeltaSpentPerRestDays = newTransaction.dailyPortion
                         .divide(
                             countDays(finishPeriodDate, getCurrentDateUseCase()).toBigDecimal(),
                             2,
@@ -802,7 +816,7 @@ class SpendsRepository @Inject constructor(
                     )
 
                     it[dailyBudgetStoreKey] = (dailyBudget - spreadDeltaSpentPerRestDays).toString()
-                    it[spentStoreKey] = (spent + newTransaction.value).toString()
+                    it[spentStoreKey] = (spent + newTransaction.dailyPortion).toString()
                 }
             } catch (e: Exception) {
                 context.errorForReport = e.stackTraceToString()
@@ -820,14 +834,14 @@ class SpendsRepository @Inject constructor(
                 val spentFromDailyBudget = it[spentFromDailyBudgetStoreKey]?.toBigDecimal()!!
 
                 it[spentFromDailyBudgetStoreKey] =
-                    (spentFromDailyBudget - transactionForRemove.value).toString()
+                    (spentFromDailyBudget - transactionForRemove.dailyPortion).toString()
             } else {
                 val finishPeriodDate = it[finishPeriodDateStoreKey]?.let { value -> Date(value) }!!
                 val dailyBudget = it[dailyBudgetStoreKey]?.toBigDecimal()!!
                 val spent = it[spentStoreKey]?.toBigDecimal()!!
 
                 val restDays = countDays(finishPeriodDate, getCurrentDateUseCase())
-                val spreadDeltaSpentPerRestDays = transactionForRemove.value
+                val spreadDeltaSpentPerRestDays = transactionForRemove.dailyPortion
                     .divide(
                         restDays.toBigDecimal(),
                         2,
@@ -849,7 +863,7 @@ class SpendsRepository @Inject constructor(
                 )
 
                 it[dailyBudgetStoreKey] = (dailyBudget + spreadDeltaSpentPerRestDays).toString()
-                it[spentStoreKey] = (spent - transactionForRemove.value).toString()
+                it[spentStoreKey] = (spent - transactionForRemove.dailyPortion).toString()
             }
         }
     }

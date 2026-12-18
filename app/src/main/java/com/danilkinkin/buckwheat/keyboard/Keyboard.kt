@@ -10,6 +10,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.*
 import androidx.compose.runtime.livedata.observeAsState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -33,9 +34,22 @@ import com.danilkinkin.buckwheat.util.join
 import com.danilkinkin.buckwheat.util.tryConvertStringToNumber
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import com.danilkinkin.buckwheat.util.isSameDay
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.Date
 
 val BUTTON_GAP = 6.dp
+
+private data class SavingsPrompt(
+    val amount: BigDecimal,
+    val leftToday: BigDecimal,
+    val savingsLeft: BigDecimal,
+    val overflow: BigDecimal,
+)
+
+private fun BigDecimal.toMoney(): String =
+    setScale(2, RoundingMode.HALF_EVEN).stripTrailingZeros().toPlainString()
 
 enum class KeyboardAction { PUT_NUMBER, SET_DOT, REMOVE_LAST }
 
@@ -88,6 +102,100 @@ fun Keyboard(
                     showTreatWarning = false
                     treatWarningDismissed = true
                 }) { Text(stringResource(R.string.treat_popup_dismiss)) }
+            },
+        )
+    }
+
+    val dailyBudget by spendsViewModel.dailyBudget.observeAsState(BigDecimal.ZERO)
+    val spentFromDailyBudget by spendsViewModel.spentFromDailyBudget.observeAsState(BigDecimal.ZERO)
+    val savingsPool by spendsViewModel.savingsPool.observeAsState(BigDecimal.ZERO)
+    val savingsSpent by spendsViewModel.savingsSpent.observeAsState(BigDecimal.ZERO)
+    var savingsPrompt by remember { mutableStateOf<SavingsPrompt?>(null) }
+
+    // Saves the spend being edited; `savingsPortion` of it is paid from the savings pool
+    val commitSpend: (BigDecimal) -> Unit = { savingsPortion ->
+        runBlocking {
+            if (editorViewModel.canCommitEditingSpent()) {
+                if (mode == EditMode.EDIT) {
+                    val newVersionOfSpent =
+                        editorViewModel.editedTransaction!!.copy(
+                            value = editorViewModel.currentSpent,
+                            date = editorViewModel.currentDate,
+                            manualTreat = editorViewModel.manualTreat.value ?: false,
+                            automaticTreat = false,
+                            comment = (editorViewModel.currentComment.value
+                                ?: "").trim(),
+                            savingsPortion = savingsPortion,
+                        ).apply {
+                            // copy() doesn't carry uid (declared in the body).
+                            // Keep it, so details imported from a slip stay linked
+                            uid = editorViewModel.editedTransaction!!.uid
+                        }
+
+                    spendsViewModel.removeSpent(
+                        editorViewModel.editedTransaction!!,
+                        silent = true
+                    )
+                    spendsViewModel.addSpent(newVersionOfSpent)
+                } else {
+                    spendsViewModel.addSpent(
+                        Transaction(
+                            type = TransactionType.SPENT,
+                            value = editorViewModel.currentSpent,
+                            date = Date(),
+                            manualTreat = editorViewModel.manualTreat.value ?: false,
+                            automaticTreat = false,
+                            comment = (editorViewModel.currentComment.value
+                                ?: "").trim(),
+                            savingsPortion = savingsPortion,
+                        )
+                    )
+                    appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)
+                }
+
+                editorViewModel.resetEditingSpent()
+            }
+        }
+    }
+
+    savingsPrompt?.let { prompt ->
+        val payable = prompt.amount.coerceAtMost(prompt.savingsLeft)
+        val overflowFromSavings = prompt.overflow.coerceAtMost(prompt.savingsLeft)
+
+        AlertDialog(
+            onDismissRequest = { savingsPrompt = null },
+            title = { Text(stringResource(R.string.savings_prompt_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.savings_prompt_message,
+                        prompt.amount.toMoney(),
+                        prompt.leftToday.coerceAtLeast(BigDecimal.ZERO).toMoney(),
+                        prompt.savingsLeft.toMoney(),
+                    )
+                )
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = {
+                        savingsPrompt = null
+                        commitSpend(overflowFromSavings)
+                    }) {
+                        Text(stringResource(R.string.savings_prompt_overflow, overflowFromSavings.toMoney()))
+                    }
+                    if (payable > overflowFromSavings) {
+                        TextButton(onClick = {
+                            savingsPrompt = null
+                            commitSpend(payable)
+                        }) {
+                            Text(stringResource(R.string.savings_prompt_all, payable.toMoney()))
+                        }
+                    }
+                    TextButton(onClick = {
+                        savingsPrompt = null
+                        commitSpend(BigDecimal.ZERO)
+                    }) { Text(stringResource(R.string.savings_prompt_keep)) }
+                }
             },
         )
     }
@@ -338,44 +446,41 @@ fun Keyboard(
 
                                 debugProgress = 0
 
-                                runBlocking {
-                                    if (editorViewModel.canCommitEditingSpent()) {
-                                        if (mode == EditMode.EDIT) {
-                                            val newVersionOfSpent =
-                                                editorViewModel.editedTransaction!!.copy(
-                                                    value = editorViewModel.currentSpent,
-                                                    date = editorViewModel.currentDate,
-                                                    manualTreat = editorViewModel.manualTreat.value ?: false,
-                                                    automaticTreat = false,
-                                                    comment = (editorViewModel.currentComment.value
-                                                        ?: "").trim()
-                                                ).apply {
-                                                    // copy() doesn't carry uid (declared in the body).
-                                                    // Keep it, so details imported from a slip stay linked
-                                                    uid = editorViewModel.editedTransaction!!.uid
-                                                }
+                                if (editorViewModel.canCommitEditingSpent()) {
+                                    val amount = editorViewModel.currentSpent
+                                    val edited = editorViewModel.editedTransaction
+                                    val isEdit = mode == EditMode.EDIT && edited != null
+                                    val isToday = isSameDay(editorViewModel.currentDate, Date())
+                                    val keepSame = isEdit && amount.compareTo(edited!!.value) == 0
 
-                                            spendsViewModel.removeSpent(
-                                                editorViewModel.editedTransaction!!,
-                                                silent = true
+                                    // Money this payment already holds in the daily budget / savings,
+                                    // so editing it doesn't count it twice
+                                    val ownDaily = if (isEdit && isSameDay(edited!!.date, Date())) {
+                                        edited.dailyPortion
+                                    } else {
+                                        BigDecimal.ZERO
+                                    }
+                                    val ownSavings = if (isEdit) edited!!.savingsPortion else BigDecimal.ZERO
+                                    val leftToday = dailyBudget - (spentFromDailyBudget - ownDaily)
+                                    val savingsLeft = savingsPool - (savingsSpent - ownSavings)
+                                    val overflow = amount - leftToday.coerceAtLeast(BigDecimal.ZERO)
+
+                                    when {
+                                        keepSame -> commitSpend(edited!!.savingsPortion)
+                                        savingsPool > BigDecimal.ZERO && isToday
+                                                && overflow > BigDecimal.ZERO
+                                                && savingsLeft > BigDecimal.ZERO -> {
+                                            savingsPrompt = SavingsPrompt(
+                                                amount = amount,
+                                                leftToday = leftToday,
+                                                savingsLeft = savingsLeft,
+                                                overflow = overflow,
                                             )
-                                            spendsViewModel.addSpent(newVersionOfSpent)
-                                        } else {
-                                            spendsViewModel.addSpent(
-                                                Transaction(
-                                                    type = TransactionType.SPENT,
-                                                    value = editorViewModel.currentSpent,
-                                                    date = Date(),
-                                                    manualTreat = editorViewModel.manualTreat.value ?: false,
-                                                    automaticTreat = false,
-                                                    comment = (editorViewModel.currentComment.value
-                                                        ?: "").trim()
-                                                )
-                                            )
-                                            appViewModel.activateTutorial(TUTORS.OPEN_HISTORY)
                                         }
-
-                                        editorViewModel.resetEditingSpent()
+                                        isEdit && !isToday -> commitSpend(
+                                            edited!!.savingsPortion.coerceAtMost(amount)
+                                        )
+                                        else -> commitSpend(BigDecimal.ZERO)
                                     }
                                 }
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
