@@ -120,7 +120,11 @@ fun PeriodOverview(
             val spentTotal = remember(spends) {
                 spends.fold(BigDecimal.ZERO) { acc, t -> acc + t.value }
             }
-            val rest = remember(spentTotal, period) { period.budget - spentTotal }
+            // Spent counts every payment, whichever bucket paid it; what is left of the budget
+            // only loses the part that came out of the daily budget, not what savings paid
+            val rest = remember(spends, period) {
+                period.budget - spends.fold(BigDecimal.ZERO) { acc, t -> acc + t.dailyPortion }
+            }
 
             Column(
                 modifier = Modifier
