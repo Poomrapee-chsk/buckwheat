@@ -176,6 +176,48 @@ class HistoryCsvImportTest {
     }
 
     @Test
+    fun rowsFromTheSamePeriodAsTheCurrentOneJoinIt() {
+        // Exported for 1-18 Dec, then the budget was set up again as 19-31 Dec
+        val currentStart = LocalDate.of(2026, 12, 19)
+        val dec = LocalDate.of(2026, 12, 1) to LocalDate.of(2026, 12, 31)
+        val nov = LocalDate.of(2026, 11, 1) to LocalDate.of(2026, 11, 30)
+        val plan = HistoryImportPlan.make(
+            rows = listOf(
+                row(LocalDateTime.of(2026, 12, 1, 9, 0), "60.00", "Tea", dec.first, dec.second),
+                row(LocalDateTime.of(2026, 12, 18, 19, 38), "65.00", "Latte", dec.first, dec.second),
+                row(LocalDateTime.of(2026, 11, 24, 13, 45), "44.00", "Matcha", nov.first, nov.second),
+            ),
+            existing = emptySet(),
+            usedReferences = emptySet(),
+            currentStart = currentStart,
+            now = LocalDateTime.of(2026, 12, 19, 12, 0),
+            currentExtendableStart = HistoryImportPlan.extendableStart(currentStart, emptyList()),
+            extendRowsWithoutPeriod = false,
+        )
+
+        assertEquals(listOf(BigDecimal("60.00"), BigDecimal("65.00")), plan.toCurrent.map { it.amount })
+        assertEquals(LocalDate.of(2026, 12, 1), plan.newCurrentStart)
+        assertEquals(setOf(nov), plan.toPast.keys)
+    }
+
+    @Test
+    fun slipsStayOutOfTheCurrentPeriodWhenNotExtending() {
+        val currentStart = LocalDate.of(2026, 12, 19)
+        val plan = HistoryImportPlan.make(
+            rows = listOf(row(LocalDateTime.of(2026, 12, 3, 9, 0), "45.00")),
+            existing = emptySet(),
+            usedReferences = emptySet(),
+            currentStart = currentStart,
+            now = LocalDateTime.of(2026, 12, 19, 12, 0),
+            currentExtendableStart = HistoryImportPlan.extendableStart(currentStart, emptyList()),
+            extendRowsWithoutPeriod = false,
+        )
+
+        assertTrue(plan.toCurrent.isEmpty())
+        assertNull(plan.newCurrentStart)
+    }
+
+    @Test
     fun thisMonthsEarlierSlipsJoinTheCurrentPeriod() {
         // Period started on the 22nd; slips from the 1st-21st, and one from October
         val currentStart = LocalDate.of(2026, 11, 22)

@@ -99,7 +99,8 @@ class SpendsRepository @Inject constructor(
     /**
      * @param extendCurrentPeriod slips from earlier this month (before the current period's start) join
      *   the current period, which then starts on the 1st (or after the last past period): its budget is
-     *   computed as if spending had been tracked since. Off for CSV imports, which keep their periods.
+     *   computed as if spending had been tracked since. Off for CSV imports, which keep their periods,
+     *   except rows from the same period as the current one, which always join it.
      */
     suspend fun importHistory(
         rows: List<com.danilkinkin.buckwheat.wallet.HistoryRow>,
@@ -129,7 +130,8 @@ class SpendsRepository @Inject constructor(
             existingPeriods = existingPeriods,
             currentExtendableStart = currentStart?.let(dayOf)?.let {
                 com.danilkinkin.buckwheat.wallet.HistoryImportPlan.extendableStart(it, existingPeriods)
-            }.takeIf { extendCurrentPeriod },
+            },
+            extendRowsWithoutPeriod = extendCurrentPeriod,
         )
         val toCurrent = plan.toCurrent
         val toPast = plan.toPast
