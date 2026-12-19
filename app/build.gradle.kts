@@ -23,14 +23,33 @@ android {
         arg("dagger.hilt.disableModulesHaveInstallInCheck", "true")
     }
 
+    // Stable signing key for CI builds, so every build can update the one before it.
+    // Set only when all four variables exist; otherwise builds fall back to the debug key.
+    val ciKeystore = System.getenv("KEYSTORE_FILE")?.takeIf { it.isNotBlank() && file(it).exists() }
+    val ciSigning = if (
+        ciKeystore != null
+        && !System.getenv("KEYSTORE_PASSWORD").isNullOrBlank()
+        && !System.getenv("KEY_ALIAS").isNullOrBlank()
+        && !System.getenv("KEY_PASSWORD").isNullOrBlank()
+    ) {
+        signingConfigs.create("ci") {
+            storeFile = file(ciKeystore)
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS")
+            keyPassword = System.getenv("KEY_PASSWORD")
+        }
+    } else {
+        null
+    }
+
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = ciSigning ?: signingConfigs.getByName("debug")
         }
 
         getByName("release") {
             isMinifyEnabled = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = ciSigning ?: signingConfigs.getByName("debug")
 
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
