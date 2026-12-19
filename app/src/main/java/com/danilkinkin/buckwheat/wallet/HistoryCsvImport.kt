@@ -129,6 +129,12 @@ class HistoryImportPlan(
              * current period, which then starts here: as if it had been tracked since. See [extendableStart]
              */
             currentExtendableStart: LocalDate? = null,
+            /**
+             * Whether rows with no period of their own (slips) may join the current period through
+             * [currentExtendableStart]. Rows whose CSV period contains [currentStart] always may:
+             * they come from this same period, tracked before it was set up again here
+             */
+            extendRowsWithoutPeriod: Boolean = true,
         ): HistoryImportPlan {
             var newCurrentStart: LocalDate? = null
             val seen = existing.toMutableSet()
@@ -158,7 +164,10 @@ class HistoryImportPlan(
                     toCurrent += row
                     return@forEach
                 }
-                if (currentStart != null && currentExtendableStart != null && row.periodStart == null &&
+                val fromCurrentPeriod = currentStart != null && row.periodStart != null && row.periodEnd != null &&
+                    !row.periodStart.isAfter(currentStart) && !row.periodEnd.isBefore(currentStart)
+                if (currentStart != null && currentExtendableStart != null &&
+                    ((row.periodStart == null && extendRowsWithoutPeriod) || fromCurrentPeriod) &&
                     !day.isBefore(currentExtendableStart)
                 ) {
                     toCurrent += row
