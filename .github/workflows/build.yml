@@ -1,7 +1,9 @@
 name: Build
 
 on:
+  # A merged pull request lands on master as a push
   push:
+    branches: [master]
   workflow_dispatch:
 
 concurrency:
